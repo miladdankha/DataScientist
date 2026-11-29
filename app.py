@@ -2,16 +2,21 @@ from pathlib import Path
 
 import streamlit as st
 
-from database_choices import render as render_database_choices
 from get_data import ANSWERS, SCHEMA, fetch
-from logic import FAMILIES, METRICS, load_survey, population, ranking
-
+from logic import COLUMNS, load_survey, population
+from ui import current_population, population_filter, population_note, volunteer_banner
+from views import ai, database_choices, home, industrialisation, language_adoption, learning
 
 st.set_page_config(page_title="Technologies · Engineering School", layout="wide")
 
 
 @st.cache_data(show_spinner="Loading the 2026 survey…")
-def cached_survey(path: Path, modification_ns: int):
+def cached_survey(path: Path, modification_ns: int, columns: tuple):
+    """The cache key includes the file's modification time and the list of columns loaded.
+
+    Streamlit hashes this function's own code, not load_survey's: without `columns` in the key, a
+    running server would keep serving a survey loaded with an older column list.
+    """
     return load_survey(path)
 
 
@@ -25,104 +30,55 @@ if not ANSWERS.is_file() or not SCHEMA.is_file():
             st.rerun()
         st.stop()
 
-survey = cached_survey(ANSWERS, ANSWERS.stat().st_mtime_ns)
+survey = cached_survey(ANSWERS, ANSWERS.stat().st_mtime_ns, tuple(COLUMNS))
 
-with st.sidebar:
-    page = st.radio("Page", ["Overview", "Database choices"], key="page")
-    st.header("Survey filters")
-    region = st.radio(
-        "Country of residence", ["France", "Outside France"], key="region"
-    )
 
-group = population(survey, region)
+def professionals():
+    """The shared population filter applied to professional developers."""
+    region, experience = current_population()
+    return population(survey, region, experience), region, experience
 
-if page == "Database choices":
-    render_database_choices(group, region)
-    st.stop()
 
-with st.sidebar:
-    family = st.selectbox("Technology family", list(FAMILIES), key="family")
-    metric = st.radio("Measure", list(METRICS), key="metric")
+def home_page():
+    home.render(survey, PAGES)
 
-st.title("Which languages and tools should the school emphasize next year?")
-st.caption("Engineering curriculum · 2026 Stack Overflow Developer Survey")
 
-table, n = ranking(group, family, metric)
-scope = f"2026 · {region} · respondents who code as a primary part of their job"
-st.caption(f"{scope} · {len(group):,} respondents in this group")
+def adoption_page():
+    """Milad's page is left untouched; the banner and population caption are added around it."""
+    group, region, experience = professionals()
+    volunteer_banner()
+    st.caption(population_note(region, len(group), "in the population", experience))
+    language_adoption.render(group, region)
 
-if table.empty:
-    st.info(f"No named technologies for this selection ({n:,} respondents answered the question).")
-    st.stop()
 
-leaders = table.loc[
-    table["Respondents"].eq(table.iloc[0]["Respondents"]), "Technology"
-]
-st.header(f"{', '.join(leaders)} · {table.iloc[0]['Share (%)']:.1f}% of respondents")
+def database_page():
+    database_choices.render(*professionals())
 
-if family == "Languages" and region == "France":
-    findings = []
-    for indicator, period in [
-        ("Past-year use", "Most used in the past year"),
-        ("Desired use next year", "Most wanted for next year"),
-    ]:
-        results, base = ranking(group, family, indicator)
-        if not results.empty:
-            count = results.iloc[0]["Respondents"]
-            names = " and ".join(
-                results.loc[results["Respondents"].eq(count), "Technology"]
-            )
-            findings.append(f"{period}: {names} ({count:,} of {base:,} respondents)")
-    st.write(" · ".join(findings))
 
-st.subheader(f"{family} · {metric.lower()}")
-st.caption(
-    f"{scope} · {n:,} respondents answered this question · up to 10 leading technologies"
-)
+def industrialisation_page():
+    industrialisation.render(*professionals())
 
-st.vega_lite_chart(
-    table.head(10),
-    {
-        "mark": {"type": "bar", "color": "#176B87"},
-        "encoding": {
-            "x": {
-                "field": "Share (%)",
-                "type": "quantitative",
-                "scale": {"domain": [0, 100]},
-                "title": "Share of respondents (%)",
-            },
-            "y": {
-                "field": "Technology",
-                "type": "nominal",
-                "sort": "-x",
-                "title": None,
-            },
-            "tooltip": [
-                {"field": "Technology"},
-                {"field": "Respondents", "type": "quantitative"},
-                {"field": "Share (%)", "type": "quantitative", "format": ".1f"},
-            ],
-        },
-    },
-    width="stretch",
-)
 
-with st.expander("View all counts and percentages"):
-    st.dataframe(
-        table,
-        hide_index=True,
-        column_config={
-            "Share (%)": st.column_config.NumberColumn(format="%.1f%%")
-        },
-    )
+def ai_page():
+    ai.render(*professionals())
 
-with st.expander("Source and methodology"):
-    st.markdown(
-        "The survey is voluntary. Geography reflects each respondent’s reported country of residence. "
-        "Each percentage uses the number of people who selected at least one option for that question. "
-        "Respondents could select several technologies. The denominator includes people who chose "
-        "‘Other, please specify’. The ranking shows named technologies only. "
-        "Past use and desired use can have different response counts. These answers can guide "
-        "curriculum decisions. Hiring demand would require separate evidence. "
-        "[2026 Stack Overflow Developer Survey](https://survey.stackoverflow.co/2026/)"
-    )
+
+def learning_page():
+    """Every respondent, not only professionals; the experience filter does not apply."""
+    region, _ = current_population()
+    learning.render(population(survey, region, professionals_only=False), region)
+
+
+PAGES = {
+    "home": st.Page(home_page, title="Home", icon=":material/home:", url_path="home", default=True),
+    "adoption": st.Page(adoption_page, title="Language adoption", icon=":material/translate:", url_path="language-adoption"),
+    "databases": st.Page(database_page, title="Database choices", icon=":material/database:", url_path="database-choices"),
+    "industrialisation": st.Page(industrialisation_page, title="Industrialisation", icon=":material/deployed_code:", url_path="industrialisation"),
+    "ai": st.Page(ai_page, title="AI in development", icon=":material/smart_toy:", url_path="ai-in-development"),
+    "learning": st.Page(learning_page, title="How people learn to code", icon=":material/school:", url_path="learning-to-code"),
+}
+
+navigation = st.navigation(list(PAGES.values()))
+if navigation.title != PAGES["home"].title:
+    population_filter(survey)
+navigation.run()
