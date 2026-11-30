@@ -148,7 +148,7 @@ def heatmap(data, x, y, value, x_order, y_order, legend, tip=(), text_threshold=
         "height": max(34 * len(y_order), 120),
         "encoding": {
             "x": {"field": x, "type": "nominal", "sort": list(x_order), "title": None, "axis": {"labelAngle": -40}},
-            "y": {"field": y, "type": "nominal", "sort": list(y_order), "title": None},
+            "y": {"field": y, "type": "nominal", "sort": list(y_order), "title": None, "axis": {"labelLimit": 260}},
         },
         "layer": [
             {
@@ -168,7 +168,7 @@ def heatmap(data, x, y, value, x_order, y_order, legend, tip=(), text_threshold=
                 },
             },
         ],
-    }, width="stretch")
+    }, width="stretch", height=max(34 * len(y_order), 120) + 140)
 
 
 def dumbbell(data, y, start, end, labels, x_title, order=None, tip=()):

@@ -93,9 +93,14 @@ def conclusion(group, category):
     established = platforms.loc[platforms["Used"].ge(MIN_RESPONDENTS)]
     if len(established) > 1:
         best = established.sort_values(["Gap (points)", "Technology"], ascending=[False, True]).iloc[0]
-        trend = "gains" if best["Gap (points)"] > 0 else "loses the least"
+        gap = best["Gap (points)"]
+        if abs(gap) < 0.5:  # would print as "-0" or "+0" points
+            trend, detail = "keeps about the same share", ""
+        else:
+            trend = "gains" if gap > 0 else "loses the least"
+            detail = f" ({gap:+.0f} points)"
         sentence += (
             f", {best['Technology']} {trend} between use and desire among tools with at least "
-            f"{MIN_RESPONDENTS} users ({best['Gap (points)']:+.0f} points)"
+            f"{MIN_RESPONDENTS} users{detail}"
         )
     return sentence + f", and {test['Technology']} leads testing tools ({test['Usage (%)']:.0f}% of {n_tests:,})."

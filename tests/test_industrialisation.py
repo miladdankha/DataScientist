@@ -89,3 +89,29 @@ def test_conclusion(group, monkeypatch):
     assert text.endswith("and Jest leads testing tools (67% of 3).")  # tie with pytest, sorted by name
     text = conclusion(group, "Package managers")
     assert "npm" in text and "gains" not in text  # a single established tool: no comparison
+
+
+@pytest.mark.parametrize("gap, expected", [(-0.4, "keeps about the same share"), (0.4, "keeps about the same share"),
+                                           (2.0, "gains"), (-3.0, "loses the least")])
+def test_conclusion_rounding(group, monkeypatch, gap, expected):
+    table = pd.DataFrame({"Technology": ["A", "B"], "Used": [10, 10], "Used (%)": [60.0, 30.0],
+                          "Wanted (%)": [50.0, 30.0], "Gap (points)": [-10.0, gap]})
+    tests = pd.DataFrame({"Technology": ["pytest"], "Usage (%)": [90.0]})
+    monkeypatch.setattr(ind, "MIN_RESPONDENTS", 1)
+    monkeypatch.setattr(ind, "platform_use_vs_desire", lambda g, c: (table, 100))
+    monkeypatch.setattr(ind, "testing_tools", lambda g, m=0: (tests, 100))
+    text = conclusion(group, "Containers and orchestration")
+    assert f"B {expected}" in text
+    assert "-0 points" not in text and "+0 points" not in text
+
+
+def test_empty_population(group):
+    empty = group.iloc[0:0]
+    assert conclusion(empty, "Containers and orchestration").startswith("Too few respondents")
+    table, n = platform_use_vs_desire(empty, "Containers and orchestration")
+    assert n == 0 and table.empty
+
+
+def test_testing_tools_minimum_hides_small_tools(group):
+    table, _ = ind.testing_tools(group, min_users=1_000)
+    assert table.empty
