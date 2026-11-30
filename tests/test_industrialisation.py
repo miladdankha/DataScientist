@@ -103,3 +103,15 @@ def test_conclusion_rounding(group, monkeypatch, gap, expected):
     text = conclusion(group, "Containers and orchestration")
     assert f"B {expected}" in text
     assert "-0 points" not in text and "+0 points" not in text
+
+
+def test_empty_population(group):
+    empty = group.iloc[0:0]
+    assert conclusion(empty, "Containers and orchestration").startswith("Too few respondents")
+    table, n = platform_use_vs_desire(empty, "Containers and orchestration")
+    assert n == 0 and table.empty
+
+
+def test_testing_tools_minimum_hides_small_tools(group):
+    table, _ = ind.testing_tools(group, min_users=1_000)
+    assert table.empty
